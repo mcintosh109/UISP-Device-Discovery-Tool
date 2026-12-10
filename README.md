@@ -41,3 +41,12 @@ If scripts are blocked: `powershell -ExecutionPolicy Bypass -File .\Find-UbntDev
 - The PC must be on the same layer-2 network as the devices, or use `-Subnet` / **Extra subnets**.
 - Windows Firewall must let PowerShell receive UDP replies (allow it if Windows asks).
 - Discovery must be enabled on the device (it is by default on most Ubiquiti firmware).
+
+## Antivirus / EDR (SentinelOne, Defender, ...)
+
+- Run it as the `.ps1` scripts via `UISP-Discovery.bat`. **Don't convert it to an `.exe`** (e.g. with PS2EXE):
+  security tools treat packed PowerShell executables as malware and will kill or quarantine them.
+- The launcher starts PowerShell hidden with `-ExecutionPolicy Bypass`. That is harmless here, but some
+  EDR policies flag it. If yours does, ask IT to allow this folder or sign the scripts.
+- **Extra subnets** sends a probe to every address in the range, which a network monitor may report as a
+  scan. Plain broadcast discovery (no extra subnets) is much quieter.

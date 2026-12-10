@@ -57,6 +57,20 @@ function Get-SubnetHosts([string]$cidr) {
     }
 }
 
+# Device names come from the network, so a hostname like "=HYPERLINK(...)" could run as a
+# formula when the CSV is opened in Excel. Prefix such values with ' so Excel shows them as text.
+function ConvertTo-CsvSafe {
+    process {
+        $o = [ordered]@{}
+        foreach ($pr in $_.PSObject.Properties) {
+            $v = $pr.Value
+            if ($v -is [string] -and $v -match '^[=+\-@\t\r]') { $v = "'" + $v }
+            $o[$pr.Name] = $v
+        }
+        [pscustomobject]$o
+    }
+}
+
 $WModes = @{ 1 = 'Auto'; 2 = 'Ad-hoc'; 3 = 'Station'; 4 = 'AP'; 5 = 'Repeater'; 6 = 'Secondary'; 7 = 'Monitor' }
 
 function Read-Reply([byte[]]$d, [Net.IPEndPoint]$from) {
@@ -122,13 +136,22 @@ $sockets = foreach ($a in $locals) {
 Write-Host ("Probing UDP/{0} on: {1}" -f $Port, (($sockets | ForEach-Object { "$($_.Local)/$($_.Prefix)" }) -join ', ')) -ForegroundColor DarkGray
 
 $targets = @()
-if ($Subnet) { foreach ($s in $Subnet) { $targets += Get-SubnetHosts $s }
-               Write-Host "Unicast probing $($targets.Count) addresses in $($Subnet -join ', ')" -ForegroundColor DarkGray }
+$unicast = $null
+if ($Subnet) {
+    foreach ($s in $Subnet) { $targets += Get-SubnetHosts $s }
+    Write-Host "Unicast probing $($targets.Count) addresses in $($Subnet -join ', ')" -ForegroundColor DarkGray
+    # Unbound socket (0.0.0.0) for unicast probes: Windows picks the right adapter for each
+    # destination from its routing table, so routed subnets work on PCs with several adapters/VPNs.
+    $uc = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Any, 0))
+    $uc.Client.ReceiveBufferSize = 1MB
+    $unicast = [pscustomobject]@{ Client = $uc; Local = [Net.IPAddress]::Any; Broadcast = $null; Prefix = 0 }
+}
+$allSockets = @($sockets) + @($unicast | Where-Object { $_ })
 
 $found = @{}
 $script:RxBuf = [byte[]]::new(65535)
 function Receive-All {
-    foreach ($s in $sockets) {
+    foreach ($s in $allSockets) {
         while ($s.Client.Available -gt 0) {
             [Net.EndPoint]$ep = [Net.IPEndPoint]::new([Net.IPAddress]::Any, 0)
             try { $n = $s.Client.Client.ReceiveFrom($script:RxBuf, [ref]$ep) } catch { break }
@@ -150,7 +173,7 @@ for ($r = 0; $r -lt $Retries; $r++) {
         }
     }
     if ($targets) {
-        $tx = $sockets[0].Client; $i = 0
+        $tx = $unicast.Client; $i = 0
         foreach ($t in $targets) {
             try { [void]$tx.Send($Probe, $Probe.Length, [Net.IPEndPoint]::new($t, $Port)) } catch {}
             if ((++$i % 256) -eq 0) { Receive-All; Start-Sleep -Milliseconds 20 }
@@ -162,7 +185,7 @@ for ($r = 0; $r -lt $Retries; $r++) {
 
 $deadline = [DateTime]::UtcNow.AddSeconds($Timeout)
 while ([DateTime]::UtcNow -lt $deadline) { Receive-All; Start-Sleep -Milliseconds 50 }
-$sockets | ForEach-Object { $_.Client.Close() }
+$allSockets | ForEach-Object { $_.Client.Close() }
 
 $results = @(@($found.Values) | Sort-Object { [version]($_.IP -replace '[^\d.]', '') })
 
@@ -171,7 +194,7 @@ if (-not $results) {
     return
 }
 
-if ($Csv) { $results | Export-Csv -NoTypeInformation -Path $Csv; Write-Host "Saved $($results.Count) devices to $Csv" -ForegroundColor Green }
+if ($Csv) { $results | ConvertTo-CsvSafe | Export-Csv -NoTypeInformation -Path $Csv; Write-Host "Saved $($results.Count) devices to $Csv" -ForegroundColor Green }
 if ($Json) { $results | ConvertTo-Json -Depth 3 }
 elseif ($PassThru) { $results }
 else {

@@ -123,7 +123,8 @@ function Update-Filter {
     $grid.CurrentCell = $null
     $shown = 0
     foreach ($row in $grid.Rows) {
-        $vis = (-not $f) -or ($row.Cells | Where-Object { [string]$_.Value -like "*$f*" })
+        # plain text search (IndexOf), so characters like [ ] * ? in the filter are not treated as wildcards
+        $vis = (-not $f) -or ($row.Cells | Where-Object { ([string]$_.Value).IndexOf($f, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
         $row.Visible = [bool]$vis
         if ($vis) { $shown++ }
     }
@@ -195,6 +196,19 @@ $timer.Add_Tick({
     }
 })
 
+# Device names come from the network; prefix values Excel would run as formulas (= + - @) with '
+function ConvertTo-CsvSafe {
+    process {
+        $o = [ordered]@{}
+        foreach ($pr in $_.PSObject.Properties) {
+            $v = $pr.Value
+            if ($v -is [string] -and $v -match '^[=+\-@\t\r]') { $v = "'" + $v }
+            $o[$pr.Name] = $v
+        }
+        [pscustomobject]$o
+    }
+}
+
 $btnExport.Add_Click({
     $dlg = New-Object System.Windows.Forms.SaveFileDialog -Property @{
         Filter = 'CSV files (*.csv)|*.csv|JSON files (*.json)|*.json'
@@ -203,7 +217,7 @@ $btnExport.Add_Click({
     if ($dlg.ShowDialog($form) -ne 'OK') { return }
     try {
         if ($dlg.FileName -like '*.json') { $script:LastResults | ConvertTo-Json -Depth 3 | Set-Content $dlg.FileName -Encoding UTF8 }
-        else { $script:LastResults | Export-Csv -NoTypeInformation -Path $dlg.FileName }
+        else { $script:LastResults | ConvertTo-CsvSafe | Export-Csv -NoTypeInformation -Path $dlg.FileName }
         $lblStatus.Text = "Saved $($script:LastResults.Count) device(s) to $($dlg.FileName)"
     } catch { [System.Windows.Forms.MessageBox]::Show("Couldn't save: $_", 'UISP Discovery', 'OK', 'Error') | Out-Null }
 })
