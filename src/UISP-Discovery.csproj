@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Builds UISP-Discovery.exe: one file, no installer.
+       Targets .NET Framework 4.8, which is already part of Windows 10 and 11, so nothing else is needed. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <AssemblyName>UISP-Discovery</AssemblyName>
+    <RootNamespace>UispDiscovery</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType>none</DebugType>
+
+    <!-- Shown in the .exe's Properties > Details tab -->
+    <Product>UISP Device Discovery</Product>
+    <AssemblyTitle>UISP Device Discovery</AssemblyTitle>
+    <Description>Finds Ubiquiti devices on the network using UDP 10001 discovery.</Description>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Lets the project build on any machine, even without the .NET Framework developer pack -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

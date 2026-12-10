@@ -1,0 +1,28 @@
+# Builds UISP-Discovery.exe on a GitHub-hosted Windows machine every time code is pushed.
+# Download it from: GitHub > Actions tab > newest "Build EXE" run > Artifacts > UISP-Discovery.
+name: Build EXE
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+  workflow_dispatch:      # adds a "Run workflow" button in the Actions tab
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: dotnet build src/UISP-Discovery.csproj -c Release -o out
+
+      - name: Upload the .exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: UISP-Discovery
+          path: out/UISP-Discovery.exe
+          if-no-files-found: error
